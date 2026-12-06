@@ -79,7 +79,13 @@ If there is more than one account, pass the exact registered email:
 python make_admin.py your-email@example.com
 ```
 
-For a Render deployment, run this command in the web service's Shell after registering; running it locally changes only your local database.
+On Render, you can grant admin access without Shell:
+
+1. Open your web service in the Render Dashboard and go to **Environment**.
+2. Add `ADMIN_EMAIL` with the exact email address of your registered account.
+3. Save the change and let Render redeploy. Log out and back in; the matching account is promoted on login.
+
+For local development, the `make_admin.py` command above is still available.
 
 In **Admin > Import from TMDB**, search by movie title. A unique exact match is added automatically with its poster, overview, and release date. If there is no exact match or multiple exact matches, choose the correct result manually.
 
