@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block body %}<h2>Notifications</h2>
+{% for n in items %}<div class="card mb-2"><div class="card-body py-2"><b>{{ n.title }}</b> {% if not n.is_read %}<span class="badge text-bg-warning">NEW</span>{% endif %}
+<div>{{ n.message }}</div><small class="text-secondary">{{ n.created.strftime('%d %b %Y, %I:%M %p') }}</small></div></div>{% else %}<p>No notifications yet.</p>{% endfor %}
+<a class="btn btn-outline-light mt-2" href="{{ url_for('booking.mine') }}">Back to My Bookings</a>{% endblock %}

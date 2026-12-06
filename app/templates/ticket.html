@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block body %}<div class="invoice">
+<div class="d-flex justify-content-between flex-wrap gap-2"><h2>CINESHIFT</h2><div class="text-end"><b>Ticket Invoice</b><br>No. {{ number }}<br><small>Booked {{ b.created.strftime('%d %b %Y, %I:%M %p') }}</small></div></div>
+{% if not b.stripe_session %}<p class="demo">DEMO BOOKING: no payment was received</p>{% endif %}
+<h3>{{ b.show.movie.title }}</h3><p>{{ b.show.theatre.name }}, {{ b.show.theatre.city }}</p>
+<div class="facts"><div><small>AUDI</small><b>{{ b.show.audi }}</b></div><div><small>DATE</small><b>{{ b.show.starts.strftime('%d %b %Y') }}</b></div><div><small>TIME</small><b>{{ b.show.starts.strftime('%I:%M %p') }}</b></div><div><small>SEATS</small><b>{{ lines|map(attribute=0)|join(', ') }}</b></div></div>
+<p>Customer: {{ b.user.name }} ({{ b.user.email }})</p>
+<table><tr><th>Seat</th><th>Class</th><th>Price</th></tr>{% for code, tier, price in lines %}<tr><td>{{ code }}</td><td>{{ tier }}</td><td>₹{{ price }}</td></tr>{% endfor %}
+{% if b.fee %}<tr><td colspan="2">Convenience fee (non-refundable)</td><td>₹{{ b.fee }}</td></tr>{% endif %}<tr><th colspan="2">Total ({{ lines|length }} seat{{ 's' if lines|length > 1 }})</th><th>₹{{ b.paid }}</th></tr></table>
+<div class="code">{{ barcode }}</div><p class="text-center"><small>Show this barcode at the entrance.</small></p></div>
+<div class="text-center mt-3 noprint"><button class="btn btn-warning" onclick="window.print()">Print / Save as PDF</button> <a class="btn btn-outline-light" href="{{ url_for('booking.mine') }}">My Bookings</a></div>{% endblock %}

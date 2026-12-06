@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block body %}
+{% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+<div class="d-flex justify-content-between flex-wrap gap-2"><h2>Cancellations &amp; Refunds</h2><a class="btn btn-outline-light" href="{{ url_for('admin.index') }}">← Admin</a></div>
+<h5 class="mt-4">Cancellation rules</h5>
+<form method="post" action="{{ url_for('admin.save_rules') }}" class="card card-body vstack gap-2">{{ token() }}
+<div class="row g-2">
+<div class="col-6 col-md-3"><label class="small">Stop cancellation (hours before show)</label><input class="form-control" type="number" name="cutoff_hours" min="0" value="{{ rules.cutoff_hours }}" required></div>
+<div class="col-6 col-md-3"><label class="small">Full refund up to (hours before)</label><input class="form-control" type="number" name="full_refund_hours" min="1" max="720" value="{{ rules.full_refund_hours }}" required></div>
+<div class="col-6 col-md-3"><label class="small">Full refund %</label><input class="form-control" type="number" name="full_percent" min="0" max="100" value="{{ rules.full_percent }}" required></div>
+<div class="col-6 col-md-3"><label class="small">Partial refund % (between the two times)</label><input class="form-control" type="number" name="partial_percent" min="0" max="100" value="{{ rules.partial_percent }}" required></div>
+<div class="col-6 col-md-3"><label class="small">Convenience fee per booking (₹, never refunded)</label><input class="form-control" type="number" name="convenience_fee" min="0" max="500" value="{{ rules.convenience_fee }}" required></div></div>
+<div class="form-check"><input class="form-check-input" type="checkbox" name="cancellation_enabled" id="ce" {% if rules.cancellation_enabled %}checked{% endif %}><label class="form-check-label" for="ce">Allow customers to cancel</label></div>
+<div class="form-check"><input class="form-check-input" type="checkbox" name="simulate_failure" id="sf" {% if rules.simulate_failure %}checked{% endif %}><label class="form-check-label" for="sf">Demo: make simulated refunds fail (to test failed-refund handling)</label></div>
+<div><button class="btn btn-danger">Save rules</button></div></form>
+<h5 class="mt-4">Refunds</h5>
+<div class="d-flex flex-wrap gap-2 mb-2"><a class="btn btn-sm btn-outline-light" href="?">All</a>{% for s in ('PENDING','PROCESSING','COMPLETED','FAILED') %}<a class="btn btn-sm btn-outline-light {{ 'active' if status == s }}" href="?status={{ s }}">{{ s }} ({{ counts.get(s, 0) }})</a>{% endfor %}</div>
+<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>#</th><th>Booking</th><th>Customer</th><th>By</th><th>Refund</th><th>Status</th><th>Tries</th><th>Updated</th><th></th></tr></thead><tbody>
+{% for r in refunds %}<tr><td>{{ r.id }}</td><td>#{{ r.booking_id }} {{ r.booking.show.movie.title }}</td><td>{{ r.user.email }}</td><td>{{ r.reason }}</td><td>{{ r.refund_paise|paise }} <small class="text-secondary">({{ r.percent }}%)</small></td>
+<td><span class="badge rf-{{ r.status|lower }}">{{ r.status }}</span>{% if r.error %}<br><small class="text-danger">{{ r.error }}</small>{% endif %}</td><td>{{ r.attempts }}</td><td>{{ r.updated.strftime('%d %b %I:%M %p') }}</td>
+<td>{% if r.status == 'FAILED' %}<form method="post" action="{{ url_for('admin.retry_refund', refund_id=r.id) }}">{{ token() }}<button class="btn btn-sm btn-warning">Retry</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="9" class="text-secondary">No refunds yet.</td></tr>{% endfor %}</tbody></table></div>
+<h5 class="mt-4">Cancel a show (cinema cancellation: all customers get a full refund)</h5>
+<form class="d-flex gap-2 mb-2"><input class="form-control" name="q" value="{{ q }}" placeholder="Filter by movie name"><button class="btn btn-warning">Filter</button></form>
+<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Show</th><th>Theatre</th><th>When</th><th>Active bookings</th><th>Reason</th></tr></thead><tbody>
+{% for s in shows %}<tr><td>{{ s.movie.title }}</td><td>{{ s.theatre.name }} · Audi {{ s.audi }}</td><td>{{ s.starts.strftime('%d %b, %I:%M %p') }}</td><td>{{ active.get(s.id, 0) }}</td>
+<td><form method="post" action="{{ url_for('admin.cancel_show_route', show_id=s.id) }}" class="d-flex gap-2" onsubmit="return confirm('Cancel this show and fully refund {{ active.get(s.id, 0) }} booking(s)? This cannot be undone.')">{{ token() }}
+<input class="form-control form-control-sm" name="reason" placeholder="Reason (required)" required maxlength="150"><button class="btn btn-sm btn-outline-danger">Cancel show</button></form></td></tr>{% else %}<tr><td colspan="5" class="text-secondary">No matching upcoming shows.</td></tr>{% endfor %}</tbody></table></div>
+{% if cancelled %}<h6 class="mt-3">Recently cancelled shows</h6><ul>{% for s in cancelled %}<li>{{ s.movie.title }} at {{ s.theatre.name }}, {{ s.starts.strftime('%d %b %I:%M %p') }}: {{ s.cancel_reason }}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}

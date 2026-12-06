@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block body %}<div class="mx-auto" style="max-width:400px">
+<h2>Payment <span class="badge text-bg-warning">DEMO</span></h2>
+<div class="alert alert-info">Test card: <b>4242 4242 4242 4242</b>, any future expiry, any 3-digit CVV. Do not enter real card details.</div>
+<p>{{ b.show.movie.title }}<br>Seats: {{ b.seats|map(attribute='code')|join(', ') }}<br>Tickets: ₹{{ b.total }}{% if b.fee %}<br>Convenience fee (non-refundable): ₹{{ b.fee }}{% endif %}<br><b>Total: ₹{{ b.paid }}</b></p>
+<form method="post" class="vstack gap-3" autocomplete="off"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input class="form-control" name="holder" placeholder="Name on card" required>
+<input class="form-control" name="number" placeholder="4242 4242 4242 4242" inputmode="numeric" maxlength="19" required>
+<div class="d-flex gap-2"><input class="form-control" name="expiry" placeholder="MM/YY" maxlength="5" required>
+<input class="form-control" type="password" name="cvv" placeholder="CVV" inputmode="numeric" maxlength="3" required></div>
+<button class="btn btn-danger">Pay ₹{{ b.paid }} (demo)</button></form></div>{% endblock %}

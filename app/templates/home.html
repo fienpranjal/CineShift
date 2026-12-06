@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block hero %}<section class="hero"><div class="copy"><span class="badge-near">✦ NOW SHOWING NEAR YOU</span>
+<h1>Cinema<br>Reimagined<br>for <em>You.</em></h1>
+<p>Discover the latest blockbusters, pick your perfect seat, and book tickets in under 60 seconds.</p>
+<div class="actions"><a class="cta" href="{{ url_for('main.movies') }}">Browse Movies →</a><a class="ghost" href="{{ url_for('main.theatres') }}">View Theatres</a></div></div>
+<div class="collage">{% for m in featured %}<a class="tile" href="{{ url_for('main.movie', movie_id=m.id) }}">
+{% if m.poster %}<img src="{{ m.poster }}" alt="{{ m.title }}">{% else %}<span>{{ m.title }}</span>{% endif %}</a>{% endfor %}</div></section>{% endblock %}
+{% block body %}{% include "_upcoming.html" %}{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}<h2>{{ m.title }}</h2><p>{{ m.overview }}</p>
+{% if m.release_date and m.release_date > today %}<div class="alert alert-info">Coming soon: releases on {{ m.release_date.strftime('%d %b %Y') }}. Booking opens when shows are added.</div>{% endif %}
+{% for t, shows in theatres.items() %}<div class="card mb-3"><div class="card-body"><h5>{{ t.name }}, {{ t.city }}</h5>
+{% for s in shows %}<a class="btn btn-outline-success m-1" href="{{ url_for('booking.seats', show_id=s.id) }}">{{ s.starts.strftime('%d %b, %I:%M %p') }} · Audi {{ s.audi }}</a>{% endfor %}</div></div>
+{% else %}<p>No upcoming shows.</p>{% endfor %}{% endblock %}

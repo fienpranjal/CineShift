@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block body %}<h2>Theatres</h2>
+{% for t in theatres %}<div class="card mb-3"><div class="card-body"><h5>{{ t.name }}, {{ t.city }}</h5><p class="text-secondary">{% for tier, price, rows, count in layouts(t.layout) %}{{ tier }} ₹{{ price }} ({{ rows|length * count }}){% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% for m in playing.get(t.id, {}).values() %}<a class="btn btn-outline-warning m-1" href="{{ url_for('main.movie', movie_id=m.id) }}">{{ m.title }}</a>{% else %}<p>No upcoming shows.</p>{% endfor %}</div></div>
+{% else %}<p>No theatres yet.</p>{% endfor %}{% endblock %}

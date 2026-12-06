@@ -1,0 +1,93 @@
+# 🎬 CineShift — Movie Ticket Booking System
+
+A full-stack movie ticket booking web app built with Flask.
+
+## Features
+
+- Browse and search movies
+- View shows by theatre
+- Book, reschedule, and cancel tickets
+- Waitlist with email notification on seat availability
+- Admin panel to manage movies, theatres, and shows
+- TMDB API integration for movie data
+- Dark cinematic UI
+
+## Tech Stack
+
+- **Backend** — Flask, SQLAlchemy, Flask-Migrate, Flask-Login
+- **Database** — SQLite (dev)
+- **Email** — Flask-Mail (Gmail SMTP)
+- **Payments** — Stripe (integrated)
+- **UI** — Bootstrap 5, custom dark theme
+
+## Setup
+
+```bash
+# 1. Clone the repo
+git clone https://github.com/your-username/cineshift.git
+cd cineshift
+
+# 2. Create and activate virtual environment
+python -m venv venv
+venv\Scripts\activate        # Windows
+source venv/bin/activate     # Mac/Linux
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Create .env file
+cp .env.example .env
+# Fill in your keys in .env
+
+# 5. Run the app
+python run.py
+```
+
+## Environment Variables
+
+Create a `.env` file with:
+
+```
+SECRET_KEY=your-secret-key
+DATABASE_URL=sqlite:///cineshift.db
+TMDB_API_KEY=your-tmdb-api-key
+STRIPE_SECRET_KEY=your-stripe-secret-key
+STRIPE_PUBLISHABLE_KEY=your-stripe-publishable-key
+MAIL_SERVER=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USE_TLS=True
+MAIL_USERNAME=your-email@gmail.com
+MAIL_PASSWORD=your-app-password
+MAIL_DEFAULT_SENDER=your-email@gmail.com
+```
+
+## Deploying to Render
+
+Create a Blueprint from this repository's `render.yaml`. It provisions the web service and PostgreSQL database, generates `SECRET_KEY`, and prompts for `TMDB_API_KEY`; enter the replacement key in Render rather than committing it. The free PostgreSQL database expires after 30 days, so upgrade it before then if you need to keep data. Add Stripe keys in Render to enable real payments.
+
+## Admin Setup
+
+After registering, run:
+
+```bash
+python make_admin.py
+```
+
+For a Render deployment, run this command in the web service's Shell after registering; running it locally changes only your local database.
+
+In **Admin > Import from TMDB**, search by movie title. A unique exact match is added automatically with its poster, overview, and release date. If there is no exact match or multiple exact matches, choose the correct result manually.
+
+## Notes for this version
+- Seat tiers and prices: `app/seat_layout.py`
+- No Stripe key yet? Set `DEMO_PAYMENTS=True` in `.env` for local testing only (books without charging).
+- Tables are created automatically. Use a new, empty database: tables from an older version are not migrated.
+- Without mail settings, waitlist emails are skipped.
+- Prices are in INR. Razorpay settings are not used.
+
+## Cancellation & refunds
+- Customers cancel from **My Bookings** (popup shows charge and refund, with a countdown timer).
+- Rules (default): 24h or more before show = 100% refund, 2 to 24h = 75%, under 2h = no cancellation.
+  Admin can change these in **Admin > Cancellations & Refunds**, which also tracks refunds
+  (PENDING, PROCESSING, COMPLETED, FAILED), retries failed ones and cancels shows with full refunds.
+- Convenience fee (admin setting, default 0) is never refunded on customer cancellations.
+- Run `python test_cancellation.py` to check all rules.

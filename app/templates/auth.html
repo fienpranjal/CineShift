@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}<div class="mx-auto" style="max-width:360px"><h2>{{ "Register" if register else "Login" }}</h2>
+<form method="post" class="vstack gap-3"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% if register %}<input class="form-control" name="name" placeholder="Name" required>{% endif %}
+<input class="form-control" type="email" name="email" placeholder="Email" required><input class="form-control" type="password" name="password" placeholder="Password" required>
+<button class="btn btn-danger">Submit</button></form></div>{% endblock %}

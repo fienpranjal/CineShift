@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block body %}<h2>My Bookings</h2>
+{% set active = bookings|rejectattr('status', 'equalto', 'cancelled')|list %}
+{% set history = bookings|selectattr('status', 'equalto', 'cancelled')|list %}
+{% if not bookings %}<p>No bookings yet.</p>{% endif %}
+{% for b in active %}<div class="card mb-3" id="booking-{{ b.id }}"><div class="card-body"><h5>{{ b.show.movie.title }} <span class="badge text-bg-secondary">{{ b.status|upper }}</span></h5>
+<p>{{ b.show.theatre.name }} · Audi {{ b.show.audi }} · {{ b.show.starts.strftime('%d %b %Y, %I:%M %p') }}<br>Seats: {{ b.seats|map(attribute='code')|join(', ') or '-' }} · ₹{{ b.total }}{% if b.fee %} + ₹{{ b.fee }} convenience fee{% endif %}</p>
+{% if b.status == 'pending' and not b.stripe_session %}<a class="btn btn-sm btn-success" href="{{ url_for('booking.pay', booking_id=b.id) }}">Pay now</a>{% endif %}
+{% if b.status == 'confirmed' %}<a class="btn btn-sm btn-success mb-2" href="{{ url_for('booking.ticket', booking_id=b.id) }}">View ticket / invoice</a>{% endif %}
+{% if b.status == 'confirmed' and b.show.starts > now %}{% set q = quotes[b.id] %}<div class="d-flex flex-wrap gap-2 align-items-center"><a class="btn btn-sm btn-outline-warning" href="{{ url_for('booking.reschedule', booking_id=b.id) }}">Reschedule</a>
+<button type="button" class="btn btn-sm btn-danger js-cancel" data-quote-url="{{ url_for('booking.cancel_quote', booking_id=b.id) }}" data-cancel-url="{{ url_for('booking.cancel', booking_id=b.id) }}" {% if not q.allowed %}disabled{% endif %}>Cancel booking</button></div>
+<p class="cd small mt-2 {{ 'text-secondary' if q.allowed else 'text-danger' }}" data-allowed="{{ 1 if q.allowed else 0 }}" data-deadline="{{ q.deadline|iso }}" data-full-until="{{ q.full_until|iso }}" data-server-now="{{ server_now }}" data-full="{{ rules.full_percent }}" data-partial="{{ rules.partial_percent }}">{{ q.summary }}</p>{% endif %}
+</div></div>{% endfor %}
+{% if history %}<h3 class="mt-5">Cancellation &amp; refund history</h3>
+{% for b in history %}{% set r = b.refund %}<div class="card mb-3" id="booking-{{ b.id }}"><div class="card-body"><h5>{{ b.show.movie.title }} <span class="badge text-bg-danger">CANCELLED</span>
+{% if r %}<span class="badge rf-{{ r.status|lower }}">REFUND {{ r.status }}</span>{% endif %}</h5>
+<p>{{ b.show.theatre.name }} · Audi {{ b.show.audi }} · {{ b.show.starts.strftime('%d %b %Y, %I:%M %p') }}<br>Seats: {{ b.seat_list or '-' }}<br>
+<small class="text-secondary">Cancelled {{ b.cancelled_at.strftime('%d %b %Y, %I:%M %p') if b.cancelled_at else '' }} by {{ 'the cinema' if b.cancelled_by == 'CINEMA' else 'you' }}{% if b.cancel_reason %}: {{ b.cancel_reason }}{% endif %}</small></p>
+{% if r %}<table class="refund-table"><tr><td>Ticket price</td><td>{{ r.ticket_paise|paise }}</td></tr>
+<tr><td>Cancellation charge ({{ 100 - r.percent }}%)</td><td>− {{ r.charge_paise|paise }}</td></tr>
+{% if r.fee_paise %}<tr><td>Convenience fee (non-refundable)</td><td>{{ r.fee_paise|paise }} kept</td></tr>{% endif %}
+<tr class="total"><td>Refund amount</td><td>{{ r.refund_paise|paise }}</td></tr>
+<tr><td>Refund method</td><td>{{ 'Original payment method (Stripe)' if b.stripe_session else 'Simulated refund (demo)' }}</td></tr>
+{% if r.gateway_ref %}<tr><td>Reference</td><td>{{ r.gateway_ref }}</td></tr>{% endif %}</table>
+{% if r.status == 'FAILED' %}<div class="alert alert-danger py-2 mt-2 mb-0">The refund could not be completed{% if r.error %} ({{ r.error }}){% endif %}. We retry automatically and our team can retry it too.</div>{% endif %}
+{% if r.status in ('PENDING', 'PROCESSING') %}<p class="small text-info mt-2 mb-0">Your refund is on its way. This page shows the latest status when you reload it.</p>{% endif %}
+<details class="mt-2"><summary class="small">Refund timeline</summary><ul class="timeline">{% for e in r.events %}<li><b>{{ e.status }}</b> · {{ e.created.strftime('%d %b, %I:%M:%S %p') }}<br><small>{{ e.note }}</small></li>{% endfor %}</ul></details>
+{% else %}<p class="small text-secondary mb-0">Cancelled before refund tracking was added, so there is no refund record.</p>{% endif %}
+</div></div>{% endfor %}{% endif %}
+<dialog id="cancelDialog" class="cdialog"><div class="cd-inner"><h4>Cancel this booking?</h4>
+<div id="cdBody" class="my-3 text-secondary">Loading…</div>
+<label class="small text-secondary" for="cdReason">Reason (optional)</label><input id="cdReason" class="form-control mb-2" maxlength="200" placeholder="Why are you cancelling?">
+<div id="cdError" class="alert alert-danger py-2 d-none" role="alert"></div>
+<div class="d-flex justify-content-end gap-2"><button type="button" class="btn btn-outline-light" id="cdKeep">Keep booking</button>
+<button type="button" class="btn btn-danger" id="cdConfirm" disabled>Confirm cancellation</button></div></div></dialog>
+<script src="{{ url_for('static', filename='cancel.js') }}" defer></script>{% endblock %}

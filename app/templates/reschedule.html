@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}<h2>Reschedule: {{ b.show.movie.title }}</h2><p>You need {{ b.seats|length }} free seats. Slots are from the same theatre, so seat prices match.</p>
+{% for s in options %}{% set label = s.theatre.name ~ ' · Audi ' ~ s.audi ~ ' · ' ~ s.starts.strftime('%d %b, %I:%M %p') %}
+{% if free[s.id] >= b.seats|length %}<a class="btn btn-outline-success m-1" href="?show={{ s.id }}">{{ label }} ({{ free[s.id] }} free)</a>
+{% else %}<button class="btn btn-secondary m-1" disabled>{{ label }} (not available)</button>{% endif %}
+{% else %}<p>No other slots available.</p>{% endfor %}{% endblock %}
