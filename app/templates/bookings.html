@@ -4,7 +4,7 @@
 {% if not bookings %}<p>No bookings yet.</p>{% endif %}
 {% for b in active %}<div class="card mb-3" id="booking-{{ b.id }}"><div class="card-body"><h5>{{ b.show.movie.title }} <span class="badge text-bg-secondary">{{ b.status|upper }}</span></h5>
 <p>{{ b.show.theatre.name }} · Audi {{ b.show.audi }} · {{ b.show.starts.strftime('%d %b %Y, %I:%M %p') }}<br>Seats: {{ b.seats|map(attribute='code')|join(', ') or '-' }} · ₹{{ b.total }}{% if b.fee %} + ₹{{ b.fee }} convenience fee{% endif %}</p>
-{% if b.status == 'pending' and not b.stripe_session %}<a class="btn btn-sm btn-success" href="{{ url_for('booking.pay', booking_id=b.id) }}">Pay now</a>{% endif %}
+{% if b.status == 'pending' and not b.stripe_session %}<a class="btn btn-sm btn-success" href="{{ url_for('booking.razorpay_checkout', booking_id=b.id) if b.razorpay_order_id else url_for('booking.pay', booking_id=b.id) }}">Pay now</a>{% endif %}
 {% if b.status == 'confirmed' %}<a class="btn btn-sm btn-success mb-2" href="{{ url_for('booking.ticket', booking_id=b.id) }}">View ticket / invoice</a>{% endif %}
 {% if b.status == 'confirmed' and b.show.starts > now %}{% set q = quotes[b.id] %}<div class="d-flex flex-wrap gap-2 align-items-center"><a class="btn btn-sm btn-outline-warning" href="{{ url_for('booking.reschedule', booking_id=b.id) }}">Reschedule</a>
 <button type="button" class="btn btn-sm btn-danger js-cancel" data-quote-url="{{ url_for('booking.cancel_quote', booking_id=b.id) }}" data-cancel-url="{{ url_for('booking.cancel', booking_id=b.id) }}" {% if not q.allowed %}disabled{% endif %}>Cancel booking</button></div>
@@ -19,7 +19,7 @@
 <tr><td>Cancellation charge ({{ 100 - r.percent }}%)</td><td>− {{ r.charge_paise|paise }}</td></tr>
 {% if r.fee_paise %}<tr><td>Convenience fee (non-refundable)</td><td>{{ r.fee_paise|paise }} kept</td></tr>{% endif %}
 <tr class="total"><td>Refund amount</td><td>{{ r.refund_paise|paise }}</td></tr>
-<tr><td>Refund method</td><td>{{ 'Original payment method (Stripe)' if b.stripe_session else 'Simulated refund (demo)' }}</td></tr>
+<tr><td>Refund method</td><td>{{ 'Original payment method (Razorpay)' if b.razorpay_payment_id else ('Original payment method (Stripe)' if b.stripe_session else 'Simulated refund (demo)') }}</td></tr>
 {% if r.gateway_ref %}<tr><td>Reference</td><td>{{ r.gateway_ref }}</td></tr>{% endif %}</table>
 {% if r.status == 'FAILED' %}<div class="alert alert-danger py-2 mt-2 mb-0">The refund could not be completed{% if r.error %} ({{ r.error }}){% endif %}. We retry automatically and our team can retry it too.</div>{% endif %}
 {% if r.status in ('PENDING', 'PROCESSING') %}<p class="small text-info mt-2 mb-0">Your refund is on its way. This page shows the latest status when you reload it.</p>{% endif %}

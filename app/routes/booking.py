@@ -7,6 +7,7 @@ from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.models.cinema import Show, Booking, Seat, Waitlist, Notification
+from app import razorpay
 from app.seat_layout import get_layout, seat_info, total_price
 from app.refunds import CancelError, advance_refunds, cancel_booking, get_rules, iso, money, quote, quote_json
 from app.ticket import barcode_svg, ticket_number
@@ -16,12 +17,25 @@ bp = Blueprint('booking', __name__)
 
 
 def demo():
-    """Demo gateway if switched on, or when running locally without a real Stripe key."""
+    """Demo gateway if switched on, or when running locally without real gateway credentials."""
     if os.environ.get('DEMO_PAYMENTS') == 'True':
         return True
+    razorpay_configured = (current_app.config.get('RAZORPAY_KEY_ID')
+                           and current_app.config.get('RAZORPAY_KEY_SECRET'))
+    stripe_key = current_app.config.get('STRIPE_SECRET_KEY') or ''
+    stripe_configured = stripe_key.startswith(('sk_', 'rk_'))
+    return not (razorpay_configured or stripe_configured) and not os.environ.get('RENDER')
+
+
+def payment_gateway():
+    if os.environ.get('DEMO_PAYMENTS') == 'True':
+        return 'demo'
+    if current_app.config.get('RAZORPAY_KEY_ID') and current_app.config.get('RAZORPAY_KEY_SECRET'):
+        return 'razorpay'
     key = current_app.config.get('STRIPE_SECRET_KEY') or ''
-    real = key.startswith(('sk_', 'rk_'))
-    return not real and not os.environ.get('RENDER')
+    if key.startswith(('sk_', 'rk_')):
+        return 'stripe'
+    return 'demo' if demo() else None
 
 
 def confirm(b):
@@ -74,8 +88,8 @@ def seats(show_id):
     except ValueError as e:
         flash(str(e))
         return redirect(request.path)
-    key = current_app.config.get('STRIPE_SECRET_KEY')
-    if not demo() and not key:
+    gateway = payment_gateway()
+    if gateway is None:
         flash('Online payment is not set up yet.')
         return redirect(request.path)
     b = Booking(user_id=current_user.id, show_id=show.id, total=total, fee=get_rules().convenience_fee, created=now(),
@@ -87,9 +101,23 @@ def seats(show_id):
         db.session.rollback()
         flash('One of those seats was just taken.')
         return redirect(request.path)
-    if demo():
+    if gateway == 'demo':
         return redirect(url_for('booking.pay', booking_id=b.id))
+    if gateway == 'razorpay':
+        try:
+            order = razorpay.create_order(b.paid * 100, b.id)
+            b.razorpay_order_id = order['id']
+            db.session.commit()
+        except Exception:
+            current_app.logger.exception('Razorpay order creation failed')
+            db.session.rollback()
+            db.session.delete(db.session.get(Booking, b.id))
+            db.session.commit()
+            flash('Payment could not be started. Try again.')
+            return redirect(request.path)
+        return redirect(url_for('booking.razorpay_checkout', booking_id=b.id))
     base = current_app.config['BASE_URL'].rstrip('/')
+    key = current_app.config['STRIPE_SECRET_KEY']
     try:
         stripe.api_key = key
         cs = stripe.checkout.Session.create(
@@ -112,6 +140,77 @@ def seats(show_id):
     return redirect(cs.url, code=303)
 
 
+@bp.get('/bookings/<int:booking_id>/checkout')
+@login_required
+def razorpay_checkout(booking_id):
+    release_expired()
+    b = own(booking_id)
+    if (b.status != 'pending' or not b.razorpay_order_id or b.show.starts <= now()
+            or payment_gateway() != 'razorpay'):
+        flash('This booking is not awaiting payment.')
+        return redirect(url_for('booking.mine'))
+    return render_template('pay.html', b=b, razorpay_key_id=current_app.config['RAZORPAY_KEY_ID'],
+                           razorpay_checkout=True)
+
+
+@bp.post('/bookings/<int:booking_id>/razorpay/verify')
+@login_required
+def razorpay_verify(booking_id):
+    b = own(booking_id)
+    payment_id = request.form.get('razorpay_payment_id', '')
+    order_id = request.form.get('razorpay_order_id', '')
+    signature = request.form.get('razorpay_signature', '')
+    if (not b.razorpay_order_id or order_id != b.razorpay_order_id
+            or not razorpay.verify_signature(order_id, payment_id, signature)):
+        flash('Payment verification failed. Please try again or contact support.')
+        return redirect(url_for('booking.razorpay_checkout', booking_id=b.id)
+                        if b.status == 'pending' else url_for('booking.mine'))
+    try:
+        payment = razorpay.verified_payment(payment_id, order_id, b.paid * 100)
+        if b.status != 'pending':
+            if b.razorpay_payment_id == payment['id']:
+                if b.status == 'confirmed':
+                    return redirect(url_for('booking.ticket', booking_id=b.id))
+                return redirect(url_for('booking.mine'))
+            if b.status == 'expired':
+                try:
+                    razorpay.refund_payment(payment_id, b.paid * 100, f'late-booking-{b.id}')
+                    flash('The seat hold expired, so the captured payment is being refunded.')
+                except Exception:
+                    current_app.logger.exception('Could not refund late Razorpay payment for booking %s', b.id)
+                    flash('Payment was captured after the seat hold expired. Contact support to arrange a refund.')
+            else:
+                flash('Payment was captured, but this booking is no longer active. Contact support.')
+            return redirect(url_for('booking.mine'))
+        changed = Booking.query.filter(
+            Booking.id == b.id, Booking.status == 'pending',
+            Booking.razorpay_order_id == order_id,
+        ).update({'status': 'confirmed', 'razorpay_payment_id': payment['id']},
+                 synchronize_session=False)
+        db.session.commit()
+        if not changed:
+            db.session.refresh(b)
+            if b.status == 'confirmed' and b.razorpay_payment_id == payment['id']:
+                return redirect(url_for('booking.ticket', booking_id=b.id))
+            if b.status == 'expired':
+                try:
+                    razorpay.refund_payment(payment_id, b.paid * 100, f'late-booking-{b.id}')
+                    flash('The seat hold expired, so the captured payment is being refunded.')
+                except Exception:
+                    current_app.logger.exception('Could not refund late Razorpay payment for booking %s', b.id)
+                    flash('Payment was captured after the seat hold expired. Contact support to arrange a refund.')
+                return redirect(url_for('booking.mine'))
+            flash('Payment was captured, but this booking is no longer active. Contact support.')
+            return redirect(url_for('booking.mine'))
+        flash('Payment received. Booking confirmed.')
+        return redirect(url_for('booking.ticket', booking_id=b.id))
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Razorpay payment verification failed for booking %s', b.id)
+        flash('We could not verify the payment right now. Check My Bookings before trying again.')
+        return redirect(url_for('booking.mine'))
+
+
 TEST_CARD = '4242424242424242'
 
 
@@ -123,7 +222,7 @@ def pay(booking_id):
         abort(404)
     release_expired()
     b = own(booking_id)
-    if b.status != 'pending' or b.stripe_session or b.show.starts <= now():
+    if b.status != 'pending' or b.stripe_session or b.razorpay_order_id or b.show.starts <= now():
         flash('This booking is not awaiting payment.')
         return redirect(url_for('booking.mine'))
     if request.method == 'POST':

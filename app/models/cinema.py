@@ -36,6 +36,8 @@ class Booking(db.Model):
     status = db.Column(db.String(20), default='pending', nullable=False)
     created = db.Column(db.DateTime, nullable=False)
     stripe_session = db.Column(db.String(200))
+    razorpay_order_id = db.Column(db.String(200))
+    razorpay_payment_id = db.Column(db.String(200))
     fee = db.Column(db.Integer, nullable=False, default=0, server_default='0')  # convenience fee in rupees
     cancelled_at = db.Column(db.DateTime)
     cancelled_by = db.Column(db.String(10))  # USER or CINEMA

@@ -16,6 +16,7 @@ from app.extensions import db, mail
 from app.models.cinema import (Booking, CancellationRule, Notification, Refund, RefundEvent, Seat,
                                Show, Waitlist)
 from app.utils import now, notify_waitlist
+from app import razorpay
 
 SETTLE = timedelta(seconds=60)      # simulated gateway settles a refund after this long
 RETRY_GAP = timedelta(minutes=2)    # wait before an automatic retry of a failed refund
@@ -237,6 +238,16 @@ def process_refund(refund_id):
             else:
                 Refund.query.filter_by(id=r.id).update({'gateway_ref': ref})
                 db.session.commit()
+        elif r.booking.razorpay_payment_id:
+            result = razorpay.refund_payment(r.booking.razorpay_payment_id, r.refund_paise, r.id)
+            status, ref = result.get('status'), result.get('id')
+            if status == 'processed':
+                _transition(r.id, 'PROCESSING', 'COMPLETED', 'Refund succeeded at Razorpay', gateway_ref=ref)
+            elif status == 'pending':
+                Refund.query.filter_by(id=r.id).update({'gateway_ref': ref})
+                db.session.commit()
+            else:
+                raise RuntimeError(f'Razorpay refund {status or "failed"}')
         else:
             if get_rules().simulate_failure:
                 raise RuntimeError('Simulated gateway error (demo setting)')
@@ -279,12 +290,19 @@ def advance_refunds():
             _transition(r.id, 'PROCESSING', 'COMPLETED', 'Simulated gateway completed the refund')
         elif r.gateway_ref:
             try:
-                stripe.api_key = current_app.config['STRIPE_SECRET_KEY']
-                status = stripe.Refund.retrieve(r.gateway_ref).status
-                if status == 'succeeded':
-                    _transition(r.id, 'PROCESSING', 'COMPLETED', 'Refund succeeded at Stripe')
-                elif status in ('failed', 'canceled'):
-                    _transition(r.id, 'PROCESSING', 'FAILED', f'Stripe refund {status}', error=status)
+                if r.booking.razorpay_payment_id:
+                    status = razorpay.get_refund(r.booking.razorpay_payment_id, r.gateway_ref).get('status')
+                    if status == 'processed':
+                        _transition(r.id, 'PROCESSING', 'COMPLETED', 'Refund succeeded at Razorpay')
+                    elif status == 'failed':
+                        _transition(r.id, 'PROCESSING', 'FAILED', 'Razorpay refund failed', error=status)
+                else:
+                    stripe.api_key = current_app.config['STRIPE_SECRET_KEY']
+                    status = stripe.Refund.retrieve(r.gateway_ref).status
+                    if status == 'succeeded':
+                        _transition(r.id, 'PROCESSING', 'COMPLETED', 'Refund succeeded at Stripe')
+                    elif status in ('failed', 'canceled'):
+                        _transition(r.id, 'PROCESSING', 'FAILED', f'Stripe refund {status}', error=status)
             except Exception:
                 current_app.logger.exception('Could not check refund %s', r.id)
     for r in Refund.query.filter(Refund.status == 'PENDING', Refund.updated < t - timedelta(seconds=30)).all():

@@ -4,6 +4,7 @@ from flask import current_app, url_for
 from flask_mail import Message
 from app.extensions import db, mail
 from app.models.cinema import Booking, Seat, Waitlist, Show
+from app import razorpay
 
 HOLD = timedelta(minutes=35)  # longer than the Stripe checkout expiry (31 min)
 
@@ -33,7 +34,17 @@ def release_expired():
     old = Booking.query.filter(Booking.status == 'pending', Booking.created < now() - HOLD).all()
     freed = set()
     for b in old:
-        if b.stripe_session:
+        if b.razorpay_order_id:
+            try:
+                payment = razorpay.captured_order_payment(b.razorpay_order_id, b.paid * 100)
+                if payment:
+                    b.status = 'confirmed'
+                    b.razorpay_payment_id = payment['id']
+                    continue
+            except Exception:
+                current_app.logger.exception('Could not check Razorpay payment; keeping hold')
+                continue
+        elif b.stripe_session:
             try:
                 stripe.api_key = current_app.config['STRIPE_SECRET_KEY']
                 if stripe.checkout.Session.retrieve(b.stripe_session).payment_status == 'paid':

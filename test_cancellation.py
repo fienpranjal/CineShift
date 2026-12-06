@@ -1,5 +1,5 @@
 """Run: python test_cancellation.py  (uses a temporary database, not yours)."""
-import os, sys, threading, time
+import hashlib, hmac, os, sys, threading, time
 from datetime import timedelta
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); os.environ['DEMO_PAYMENTS'] = 'True'
@@ -153,6 +153,61 @@ with mock.patch('stripe.checkout.Session.retrieve', return_value=sess), mock.pat
      mock.patch('stripe.Refund.create', side_effect=Exception('card_declined')):
     cancel(u1, bN2)
 with a.app_context(): rf = db.session.get(Booking, bN2).refund; ok(rf.status == 'FAILED' and 'card_declined' in rf.error and db.session.get(Booking, bN2).status == 'cancelled', 'stripe error -> refund FAILED, booking stays cancelled')
+# --- N2: Razorpay checkout, signature verification, and refund (mocked)
+a.config['RAZORPAY_KEY_ID'] = 'rzp_test_id'; a.config['RAZORPAY_KEY_SECRET'] = 'test-secret'
+with mock.patch.dict(os.environ, {'DEMO_PAYMENTS': 'False'}), \
+     mock.patch('app.razorpay.create_order', return_value={'id': 'order_test_1'}) as create_order:
+    r = u1.post(f'/shows/{S30}/seats', data={'seat': 'H4'})
+    ok(r.status_code == 302 and '/checkout' in r.location, 'Razorpay order starts hosted checkout')
+    with a.app_context():
+        bR = Booking.query.order_by(Booking.id.desc()).first()
+        razorpay_booking_id = bR.id
+        ok(bR.razorpay_order_id == 'order_test_1' and create_order.call_args.args[0] == bR.paid * 100,
+           'Razorpay order uses the full booking amount in paise')
+    checkout = u1.get(r.location)
+    ok(checkout.status_code == 200 and b'checkout.razorpay.com' in checkout.data,
+       'Razorpay Checkout page renders')
+    order_id, payment_id = 'order_test_1', 'pay_test_1'
+    signature = hmac.new(b'test-secret', f'{order_id}|{payment_id}'.encode(), hashlib.sha256).hexdigest()
+    invalid = u1.post(f'/bookings/{razorpay_booking_id}/razorpay/verify', data={
+        'razorpay_payment_id': payment_id, 'razorpay_order_id': order_id,
+        'razorpay_signature': 'invalid',
+    })
+    ok(invalid.status_code == 302, 'invalid Razorpay signature rejected')
+    with a.app_context():
+        ok(db.session.get(Booking, razorpay_booking_id).status == 'pending',
+           'invalid signature cannot confirm booking')
+    with mock.patch('app.razorpay.verified_payment',
+                    return_value={'id': payment_id, 'status': 'captured'}):
+        verified = u1.post(f'/bookings/{razorpay_booking_id}/razorpay/verify', data={
+            'razorpay_payment_id': payment_id, 'razorpay_order_id': order_id,
+            'razorpay_signature': signature,
+        })
+    ok(verified.status_code == 302 and '/ticket' in verified.location,
+       'captured Razorpay payment confirms booking')
+    with mock.patch('app.razorpay.verified_payment',
+                    return_value={'id': payment_id, 'status': 'captured'}), \
+         mock.patch('app.razorpay.refund_payment') as duplicate_refund:
+        repeated = u1.post(f'/bookings/{razorpay_booking_id}/razorpay/verify', data={
+            'razorpay_payment_id': payment_id, 'razorpay_order_id': order_id,
+            'razorpay_signature': signature,
+        })
+    ok(repeated.status_code == 302 and '/ticket' in repeated.location and not duplicate_refund.called,
+       'replayed successful callback is idempotent and does not issue another refund')
+    with a.app_context():
+        razorpay_booking = db.session.get(Booking, razorpay_booking_id)
+        ok(razorpay_booking.status == 'confirmed' and razorpay_booking.razorpay_payment_id == payment_id,
+           'confirmed booking records the Razorpay payment')
+        expected_refund = razorpay_booking.total * 100
+    with mock.patch('app.razorpay.refund_payment',
+                    return_value={'id': 'rf_test_1', 'status': 'processed'}) as razorpay_refund:
+        cancelled = cancel(u1, razorpay_booking_id)
+    ok(cancelled.status_code == 200 and razorpay_refund.call_args.args[1] == expected_refund,
+       'Razorpay cancellation requests the server-calculated refund in paise')
+    with a.app_context():
+        refund = db.session.get(Booking, razorpay_booking_id).refund
+        ok(refund.status == 'COMPLETED' and refund.gateway_ref == 'rf_test_1',
+           'processed Razorpay refund is recorded as completed')
 # --- O: concurrency
 bO = book(u1, S30, ['H3']); res = []
 def go():

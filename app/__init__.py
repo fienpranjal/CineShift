@@ -12,6 +12,8 @@ NEW_COLUMNS = (
     ('show', 'cancel_reason', 'VARCHAR(200)'),
     ('movie', 'release_date', 'DATE'),
     ('booking', 'fee', 'INTEGER NOT NULL DEFAULT 0'),
+    ('booking', 'razorpay_order_id', 'VARCHAR(200)'),
+    ('booking', 'razorpay_payment_id', 'VARCHAR(200)'),
     ('booking', 'cancelled_at', 'TIMESTAMP'),
     ('booking', 'cancelled_by', 'VARCHAR(10)'),
     ('booking', 'cancel_reason', 'VARCHAR(200)'),

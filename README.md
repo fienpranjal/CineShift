@@ -17,7 +17,7 @@ A full-stack movie ticket booking web app built with Flask.
 - **Backend** — Flask, SQLAlchemy, Flask-Migrate, Flask-Login
 - **Database** — SQLite (dev)
 - **Email** — Flask-Mail (Gmail SMTP)
-- **Payments** — Stripe (integrated)
+- **Payments** — Razorpay (primary) and Stripe
 - **UI** — Bootstrap 5, custom dark theme
 
 ## Setup
@@ -53,6 +53,8 @@ DATABASE_URL=sqlite:///cineshift.db
 TMDB_API_KEY=your-tmdb-api-key
 STRIPE_SECRET_KEY=your-stripe-secret-key
 STRIPE_PUBLISHABLE_KEY=your-stripe-publishable-key
+RAZORPAY_KEY_ID=your-razorpay-key-id
+RAZORPAY_KEY_SECRET=your-razorpay-key-secret
 MAIL_SERVER=smtp.gmail.com
 MAIL_PORT=587
 MAIL_USE_TLS=True
@@ -63,7 +65,7 @@ MAIL_DEFAULT_SENDER=your-email@gmail.com
 
 ## Deploying to Render
 
-Create a Blueprint from this repository's `render.yaml`. It provisions the web service and PostgreSQL database, generates `SECRET_KEY`, and prompts for `TMDB_API_KEY`; enter the replacement key in Render rather than committing it. The free PostgreSQL database expires after 30 days, so upgrade it before then if you need to keep data. Add Stripe keys in Render to enable real payments.
+Create a Blueprint from this repository's `render.yaml`. It provisions the web service and PostgreSQL database, generates `SECRET_KEY`, and prompts for `TMDB_API_KEY`; enter the replacement key in Render rather than committing it. The free PostgreSQL database expires after 30 days, so upgrade it before then if you need to keep data. Add your Razorpay Key ID and Key Secret in Render to enable Razorpay payments. Keep the secret private; use test-mode keys while validating checkout, then set live-mode keys when ready.
 
 ## Admin Setup
 
@@ -91,10 +93,10 @@ In **Admin > Import from TMDB**, search by movie title. A unique exact match is 
 
 ## Notes for this version
 - Seat tiers and prices: `app/seat_layout.py`
-- No Stripe key yet? Set `DEMO_PAYMENTS=True` in `.env` for local testing only (books without charging).
+- Set `DEMO_PAYMENTS=True` in `.env` for local testing only (books without charging). Otherwise, configure both Razorpay environment variables to use Razorpay checkout; Razorpay takes precedence if both gateways are configured.
 - Tables are created automatically. Use a new, empty database: tables from an older version are not migrated.
 - Without mail settings, waitlist emails are skipped.
-- Prices are in INR. Razorpay settings are not used.
+- Prices are in INR. Razorpay payments are verified server-side and refunds are sent to the original payment method.
 
 ## Cancellation & refunds
 - Customers cancel from **My Bookings** (popup shows charge and refund, with a countdown timer).

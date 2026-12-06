@@ -1,4 +1,37 @@
-{% extends "base.html" %}{% block body %}<div class="mx-auto" style="max-width:400px">
+{% extends "base.html" %}{% block body %}<div class="mx-auto" style="max-width:520px">
+{% if razorpay_checkout %}
+<h2>Complete payment</h2>
+<p>{{ b.show.movie.title }}<br>Seats: {{ b.seats|map(attribute='code')|join(', ') }}<br>
+Tickets: ₹{{ b.total }}{% if b.fee %}<br>Convenience fee: ₹{{ b.fee }}{% endif %}<br><b>Total: ₹{{ b.paid }}</b></p>
+<button id="pay-button" class="btn btn-success">Pay ₹{{ b.paid }} securely</button>
+<form id="verify-payment" method="post" action="{{ url_for('booking.razorpay_verify', booking_id=b.id) }}" hidden>
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="razorpay_payment_id"><input type="hidden" name="razorpay_order_id">
+<input type="hidden" name="razorpay_signature"></form>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+document.getElementById('pay-button').addEventListener('click', function () {
+  var checkout = new Razorpay({
+    key: {{ razorpay_key_id|tojson }},
+    amount: {{ b.paid * 100 }},
+    currency: 'INR',
+    name: 'CineShift',
+    description: {{ (b.show.movie.title ~ ' - seats ' ~ (b.seats|map(attribute='code')|join(', ')))|tojson }},
+    order_id: {{ b.razorpay_order_id|tojson }},
+    prefill: { email: {{ b.user.email|tojson }} },
+    theme: { color: '#dc3545' },
+    handler: function (response) {
+      var form = document.getElementById('verify-payment');
+      form.elements.razorpay_payment_id.value = response.razorpay_payment_id;
+      form.elements.razorpay_order_id.value = response.razorpay_order_id;
+      form.elements.razorpay_signature.value = response.razorpay_signature;
+      form.submit();
+    }
+  });
+  checkout.open();
+});
+</script>
+{% else %}
 <h2>Payment <span class="badge text-bg-warning">DEMO</span></h2>
 <div class="alert alert-info">Test card: <b>4242 4242 4242 4242</b>, any future expiry, any 3-digit CVV. Do not enter real card details.</div>
 <p>{{ b.show.movie.title }}<br>Seats: {{ b.seats|map(attribute='code')|join(', ') }}<br>Tickets: ₹{{ b.total }}{% if b.fee %}<br>Convenience fee (non-refundable): ₹{{ b.fee }}{% endif %}<br><b>Total: ₹{{ b.paid }}</b></p>
@@ -7,4 +40,5 @@
 <input class="form-control" name="number" placeholder="4242 4242 4242 4242" inputmode="numeric" maxlength="19" required>
 <div class="d-flex gap-2"><input class="form-control" name="expiry" placeholder="MM/YY" maxlength="5" required>
 <input class="form-control" type="password" name="cvv" placeholder="CVV" inputmode="numeric" maxlength="3" required></div>
-<button class="btn btn-danger">Pay ₹{{ b.paid }} (demo)</button></form></div>{% endblock %}
+<button class="btn btn-danger">Pay ₹{{ b.paid }} (demo)</button></form>
+{% endif %}</div>{% endblock %}
