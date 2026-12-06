@@ -17,6 +17,20 @@ def _request(method, path, payload=None):
         json=payload,
         timeout=15,
     )
+    if response.status_code >= 400:
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        error = body.get('error', {}) if isinstance(body, dict) else {}
+        if not isinstance(error, dict):
+            error = {}
+        current_app.logger.error(
+            'Razorpay API rejected %s %s (HTTP %s, code=%s, field=%s): %s',
+            method, path, response.status_code, error.get('code') or 'unknown',
+            error.get('field') or 'unknown',
+            error.get('description') or error.get('reason') or 'No error description provided',
+        )
     response.raise_for_status()
     return response.json()
 
