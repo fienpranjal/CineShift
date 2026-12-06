@@ -65,7 +65,7 @@ MAIL_DEFAULT_SENDER=your-email@gmail.com
 
 ## Deploying to Render
 
-Create a Blueprint from this repository's `render.yaml`. It provisions the web service and PostgreSQL database, generates `SECRET_KEY`, and prompts for `TMDB_API_KEY`; enter the replacement key in Render rather than committing it. The free PostgreSQL database expires after 30 days, so upgrade it before then if you need to keep data. Add your Razorpay Key ID and Key Secret in Render to enable Razorpay payments. Keep the secret private; use test-mode keys while validating checkout, then set live-mode keys when ready.
+Create a Blueprint from this repository's `render.yaml`. It provisions the web service and PostgreSQL database, generates `SECRET_KEY`, and prompts for `TMDB_API_KEY`; enter the replacement key in Render rather than committing it. The free PostgreSQL database expires after 30 days, so upgrade it before then if you need to keep data. Add both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the Render service's Environment settings to enable Razorpay payments. Make sure `DEMO_PAYMENTS` is `False` there; if it is `True`, the app deliberately shows the demo checkout. Keep the secret private; use test-mode keys while validating checkout, then set live-mode keys when ready.
 
 ## Admin Setup
 

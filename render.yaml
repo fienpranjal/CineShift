@@ -17,6 +17,8 @@ services:
           property: connectionString
       - key: TMDB_API_KEY
         sync: false
+      - key: DEMO_PAYMENTS
+        value: "False"
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
