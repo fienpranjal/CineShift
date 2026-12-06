@@ -73,6 +73,12 @@ After registering, run:
 python make_admin.py
 ```
 
+If there is more than one account, pass the exact registered email:
+
+```bash
+python make_admin.py your-email@example.com
+```
+
 For a Render deployment, run this command in the web service's Shell after registering; running it locally changes only your local database.
 
 In **Admin > Import from TMDB**, search by movie title. A unique exact match is added automatically with its poster, overview, and release date. If there is no exact match or multiple exact matches, choose the correct result manually.
